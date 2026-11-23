@@ -4,6 +4,7 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
 import 'splash_screen.dart';
 
+
 void main() {
 
 // Start scanning for BLE devices

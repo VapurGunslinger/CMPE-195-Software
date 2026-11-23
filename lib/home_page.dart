@@ -4,6 +4,11 @@ import 'account_page.dart';
 import 'auth_storage.dart';
 import 'history_page.dart';
 
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+ 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -12,8 +17,19 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  bool _bluetoothConnected = false;
+  
   String _userName = 'Name';
+  static const String _deviceName = 'CC2340';
+  final Guid _serviceUuid = Guid('0000FFF0-0000-1000-8000-00805F9B34FB');
+  final Guid _dataCharUuid = Guid('0000FFF1-0000-1000-8000-00805F9B34FB');
+ 
+  bool _bluetoothConnected = false; // you may already have this one
+  bool _bluetoothBusy = false;
+  String _lastReading = '--';
+ 
+  BluetoothDevice? _device;
+  StreamSubscription<BluetoothConnectionState>? _connSub;
+  StreamSubscription<List<int>>? _dataSub;
 
   @override
   void initState() {
@@ -29,19 +45,160 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
-  void _handleBluetoothPlaceholder() {
-    setState(() {
-      _bluetoothConnected = !_bluetoothConnected;
-    });
+// ===========================================================================
+// HANDLER (replaces _handleBluetoothPlaceholder)
+// ===========================================================================
+  Future<void> _handleBluetooth() async {
+    if (_bluetoothBusy) return; // ignore taps while connecting/disconnecting
+    setState(() => _bluetoothBusy = true);
+ 
+    try {
+      if (_bluetoothConnected) {
+        await _disconnectBluetooth();
+        _showSnack('Disconnected from $_deviceName.');
+      } else {
+        await _connectBluetooth();
+        _showSnack('Connected to $_deviceName.');
+      }
+    } catch (e) {
+      await _disconnectBluetooth(); // clean up any half-open connection
+      _showSnack('Bluetooth error: $e');
+    } finally {
+      if (mounted) setState(() => _bluetoothBusy = false);
+    }
+  }
 
+// ===========================================================================
+  // CONNECT: check adapter, scan, connect, find characteristic, read data
+  // ===========================================================================
+ 
+  Future<void> _connectBluetooth() async {
+    // 1. Make sure Bluetooth is on.
+    final adapterState = await FlutterBluePlus.adapterState.first;
+    if (adapterState != BluetoothAdapterState.on) {
+      try {
+        await FlutterBluePlus.turnOn(); // Android only
+      } catch (_) {
+        throw Exception('Bluetooth is turned off.');
+      }
+    }
+ 
+    // 2. Scan until we find the CC2340 by name.
+    final completer = Completer<BluetoothDevice>();
+ 
+    final scanSub = FlutterBluePlus.scanResults.listen((results) {
+      for (final r in results) {
+        if (r.device.platformName == _deviceName && !completer.isCompleted) {
+          completer.complete(r.device);
+        }
+      }
+    });
+ 
+    await FlutterBluePlus.startScan(timeout: const Duration(seconds: 10));
+ 
+    BluetoothDevice device;
+    try {
+      device = await completer.future.timeout(const Duration(seconds: 10));
+    } on TimeoutException {
+      throw Exception('Device not found. Make sure it is on and in range.');
+    } finally {
+      await scanSub.cancel();
+      await FlutterBluePlus.stopScan();
+    }
+ 
+    // 3. Connect.
+    await device.connect(
+      license: License.nonprofit,
+      timeout: const Duration(seconds: 15),
+      autoConnect: false,
+    );
+    _device = device;
+ 
+    // 4. Keep the UI in sync if the module drops the connection on its own.
+    _connSub = device.connectionState.listen((state) {
+      if (state == BluetoothConnectionState.disconnected && mounted) {
+        _dataSub?.cancel();
+        _dataSub = null;
+        setState(() {
+          _bluetoothConnected = false;
+          _lastReading = '--';
+        });
+      }
+    });
+ 
+    // 5. Discover services and find the data characteristic.
+    final services = await device.discoverServices();
+ 
+    BluetoothCharacteristic? dataChar;
+    for (final service in services) {
+      if (service.uuid != _serviceUuid) continue;
+      for (final c in service.characteristics) {
+        if (c.uuid == _dataCharUuid) dataChar = c;
+      }
+    }
+    if (dataChar == null) {
+      throw Exception('Data characteristic not found. Check the UUIDs.');
+    }
+ 
+    // 6. Read data: subscribe to notifications, or read once.
+    if (dataChar.properties.notify || dataChar.properties.indicate) {
+      await dataChar.setNotifyValue(true);
+      _dataSub = dataChar.lastValueStream.listen(_onDataReceived);
+    } else if (dataChar.properties.read) {
+      _onDataReceived(await dataChar.read());
+    } else {
+      throw Exception('Characteristic is neither readable nor notifiable.');
+    }
+ 
+    if (mounted) setState(() => _bluetoothConnected = true);
+  }
+
+// ===========================================================================
+  // DISCONNECT
+  // ===========================================================================
+ 
+  Future<void> _disconnectBluetooth() async {
+    await _dataSub?.cancel();
+    await _connSub?.cancel();
+    _dataSub = null;
+    _connSub = null;
+ 
+    try {
+      await _device?.disconnect();
+    } catch (_) {}
+    _device = null;
+ 
+    if (mounted) {
+      setState(() {
+        _bluetoothConnected = false;
+        _lastReading = '--';
+      });
+    }
+  }
+
+void _onDataReceived(List<int> bytes) {
+    if (bytes.isEmpty || !mounted) return;
+ 
+    // Pick the parsing that matches your firmware:
+ 
+    // (a) Text, e.g. "23.5"  (add: import 'dart:convert';)
+    // final value = utf8.decode(bytes, allowMalformed: true);
+ 
+    // (b) Little-endian uint16, e.g. a raw sensor value
+    // final value = (bytes[0] | (bytes[1] << 8)).toString();
+ 
+    // (c) Raw hex, handy while debugging
+    final value =
+        bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join(' ');
+ 
+    setState(() => _lastReading = value);
+    debugPrint('BLE data: $value');
+  }
+ 
+  void _showSnack(String message) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          _bluetoothConnected
-              ? 'Bluetooth placeholder connected to CC2340 module.'
-              : 'Bluetooth placeholder disconnected.',
-        ),
-      ),
+      SnackBar(content: Text(message)),
     );
   }
 
@@ -138,10 +295,13 @@ class _HomePageState extends State<HomePage> {
                       borderRadius: BorderRadius.circular(18),
                     ),
                   ),
-                  onPressed: _handleBluetoothPlaceholder,
+                  onPressed: _bluetoothBusy ? null : _handleBluetooth,
                   icon: const Icon(Icons.bluetooth_searching_rounded),
-                  label: Text(
-                    _bluetoothConnected ? 'Disconnect BLE' : 'Connect BLE Device',
+                  label: Text(_bluetoothBusy
+                  ? 'Please wait...'
+                  : _bluetoothConnected
+                      ? 'Disconnect'
+                      : 'Connect',
                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                   ),
                 ),
@@ -160,7 +320,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                   onPressed: () {
                     if (!_bluetoothConnected) {
-                      _handleBluetoothPlaceholder();
+                      _connectBluetooth();
                     }
                     Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const HistoryPage()),

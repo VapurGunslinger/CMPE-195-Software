@@ -1,9 +1,10 @@
 #!/bin/sh
 # This is a generated file; do not edit or check into version control.
-export "FLUTTER_ROOT=/Users/cungsinmawi/development/flutter"
-export "FLUTTER_APPLICATION_PATH=/Users/cungsinmawi/Desktop/SJSU Fall 26/CMPE 195B/CMPE-195-Software"
+export "FLUTTER_ROOT=C:\Users\billj\flutter"
+export "FLUTTER_APPLICATION_PATH=C:\Users\billj\OneDrive\Desktop\CMPE 195\things\CMPE-195-Software"
+export "FLUTTER_FRAMEWORK_SWIFT_PACKAGE_PATH=C:\Users\billj\OneDrive\Desktop\CMPE 195\things\CMPE-195-Software\ios\Flutter\ephemeral\Packages\.packages\FlutterFramework"
 export "COCOAPODS_PARALLEL_CODE_SIGN=true"
-export "FLUTTER_TARGET=lib/main.dart"
+export "FLUTTER_TARGET=lib\main.dart"
 export "FLUTTER_BUILD_DIR=build"
 export "FLUTTER_BUILD_NAME=1.0.0"
 export "FLUTTER_BUILD_NUMBER=1"
