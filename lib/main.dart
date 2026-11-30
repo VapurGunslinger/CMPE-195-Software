@@ -6,27 +6,6 @@ import 'splash_screen.dart';
 
 
 void main() {
-
-// Start scanning for BLE devices
-
-  FlutterBluePlus.startScan(timeout: Duration(seconds: 4));
-
-  // Listen to scan results
-  var subscription = FlutterBluePlus.scanResults.listen((results) {
-
-    for (ScanResult r in results) {
-
-      print('${r.device.name} found! rssi: ${r.rssi}');
-
-    }
-
-  });
-  // Stop scanning
-
-  FlutterBluePlus.stopScan();
-
-
-
   runApp(const OxyTrackApp());
 }
 

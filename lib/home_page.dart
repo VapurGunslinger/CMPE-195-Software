@@ -19,9 +19,9 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   
   String _userName = 'Name';
-  static const String _deviceName = 'CC2340';
-  final Guid _serviceUuid = Guid('0000FFF0-0000-1000-8000-00805F9B34FB');
-  final Guid _dataCharUuid = Guid('0000FFF1-0000-1000-8000-00805F9B34FB');
+  static const String _deviceName = 'DSD TECH';
+  final Guid _serviceUuid = Guid('0000ffe0-0000-1000-8000-00805f9b34fb');
+  final Guid _dataCharUuid = Guid('0000ffe1-0000-1000-8000-00805f9b34fb');
  
   bool _bluetoothConnected = false; // you may already have this one
   bool _bluetoothBusy = false;
@@ -143,7 +143,7 @@ class _HomePageState extends State<HomePage> {
     // 6. Read data: subscribe to notifications, or read once.
     if (dataChar.properties.notify || dataChar.properties.indicate) {
       await dataChar.setNotifyValue(true);
-      _dataSub = dataChar.lastValueStream.listen(_onDataReceived);
+      _dataSub =  dataChar.onValueReceived.listen(_onDataReceived);
     } else if (dataChar.properties.read) {
       _onDataReceived(await dataChar.read());
     } else {
@@ -177,22 +177,30 @@ class _HomePageState extends State<HomePage> {
   }
 
 void _onDataReceived(List<int> bytes) {
-    if (bytes.isEmpty || !mounted) return;
- 
-    // Pick the parsing that matches your firmware:
- 
-    // (a) Text, e.g. "23.5"  (add: import 'dart:convert';)
-    // final value = utf8.decode(bytes, allowMalformed: true);
- 
-    // (b) Little-endian uint16, e.g. a raw sensor value
-    // final value = (bytes[0] | (bytes[1] << 8)).toString();
- 
-    // (c) Raw hex, handy while debugging
-    final value =
-        bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join(' ');
- 
-    setState(() => _lastReading = value);
-    debugPrint('BLE data: $value');
+    int? _spo2;
+    int? _bpm;
+    int? _R;
+    DateTime? _lastUpdated;
+    final List<Map<String, String>> _recent = [];   // add these near line 28
+
+    void _onDataReceived(List<int> bytes) {
+      if (bytes.length < 3 || !mounted) return;
+      final now = DateTime.now();
+      setState(() {
+        _spo2 = bytes[0];
+        _bpm = bytes[1];
+        _R=bytes[2];
+        _lastUpdated = now;
+        _recent.insert(0, {
+          'time': TimeOfDay.fromDateTime(now).format(context),
+          'spo2': '${bytes[0]}%',
+          'bpm': '${bytes[1]} bpm',
+          'R':'${bytes[2]} rms',
+
+        });
+        if (_recent.length > 4) _recent.removeLast();
+      });
+    }
   }
  
   void _showSnack(String message) {
@@ -319,8 +327,8 @@ void _onDataReceived(List<int> bytes) {
                     ),
                   ),
                   onPressed: () {
-                    if (!_bluetoothConnected) {
-                      _connectBluetooth();
+                    if (!_bluetoothConnected && !_bluetoothBusy) {
+                    _handleBluetooth();
                     }
                     Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const HistoryPage()),
