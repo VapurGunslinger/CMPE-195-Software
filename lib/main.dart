@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-import 'package:flutter_blue_plus/flutter_blue_plus.dart';
-
 import 'splash_screen.dart';
+import 'reading_storage.dart';
 
-
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await ReadingStorage.init();
   runApp(const OxyTrackApp());
 }
 

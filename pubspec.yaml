@@ -32,14 +32,12 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.0.0+1
 
 environment:
-  sdk: ^3.13.4
+  sdk: ^3.10.0
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
 # consider running `flutter pub upgrade --major-versions`. Alternatively,
-# dependencies can be manually updated by changing the version numbers below to
-# the latest version available on pub.dev. To see which dependencies have newer
-# versions available, run `flutter pub outdated`.
+# dependencies can be manually updated by adding newer package versions below.
 dependencies:
   flutter:
     sdk: flutter
@@ -47,6 +45,7 @@ dependencies:
   shared_preferences: ^2.5.5
   flutter_blue_plus: ^2.3.15
   permission_handler: ^11.3.0
+  hive_flutter: ^1.1.0
 
 
 dev_dependencies:
