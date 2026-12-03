@@ -1,13 +1,24 @@
 import 'package:flutter/material.dart';
-
-import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import 'package:hive_ce_flutter/hive_flutter.dart';
+import 'package:pulse_oximeter_app/database.dart';
 
 import 'splash_screen.dart';
 
+import 'modles/users.dart';
 
-void main() {
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Hive.initFlutter();
+
+  Hive.registerAdapter(UserAdapter());
+
+  await Hive.openBox<Users>('User data');
+
   runApp(const OxyTrackApp());
 }
+
 
 class OxyTrackApp extends StatelessWidget {
   const OxyTrackApp({super.key});
